@@ -11,6 +11,7 @@ from mcp.server import MCPServer
 
 from backend.database import SessionLocal
 from backend.services import evaluate_return_for_order
+from backend.startup import refresh_sample_orders_on_startup
 
 # Create the MCP server
 mcp = MCPServer("Returns Copilot")
@@ -102,4 +103,8 @@ def search_policy(
 
 
 if __name__ == "__main__":
+    # Stdout carries the MCP protocol, so keep any log output away from it.
+    with redirect_stdout(sys.stderr):
+        refresh_sample_orders_on_startup()
+
     mcp.run()
