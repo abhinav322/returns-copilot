@@ -1,3 +1,4 @@
+from contextlib import asynccontextmanager
 from time import perf_counter
 from uuid import uuid4
 
@@ -47,6 +48,10 @@ from backend.services import (
     evaluate_return_for_order,
 )
 
+from backend.startup import (
+    refresh_sample_orders_on_startup,
+)
+
 from backend.rag.rag_pipeline import (
     answer_question,
 )
@@ -61,9 +66,16 @@ from backend.workflow.support_router_graph import (
 )
 
 
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    refresh_sample_orders_on_startup()
+    yield
+
+
 app = FastAPI(
     title="Returns Copilot API",
     version="0.8.0",
+    lifespan=lifespan,
 )
 
 

@@ -26,3 +26,12 @@ FRONTEND_ORIGIN = os.getenv(
     "FRONTEND_ORIGIN",
     "http://localhost:5173",
 ).strip()
+
+
+REFRESH_SAMPLE_DATES = (
+    os.getenv(
+        "REFRESH_SAMPLE_DATES",
+        "true",
+    ).strip().lower()
+    == "true"
+)
