@@ -160,3 +160,28 @@ export function reviewDemo(result, approved, editedAnswer = null) {
     human_approved: approved,
   }
 }
+
+// Number of workflow steps shown for each route.
+export function countSteps(result) {
+  if (!result) return 0
+  return { RETURN: 6, WISMO: 3 }[result.intent] ?? 2
+}
+
+// Hides fields the workflow has not reached yet, so the demo can be replayed
+// one step at a time. Once every step is done the full result is returned.
+export function revealResult(result, step) {
+  if (!result || step >= countSteps(result)) return result
+  const isReturn = result.intent === 'RETURN'
+  const answered = isReturn && step > 3
+  return {
+    ...result,
+    status: 'running',
+    decision: step > 1 ? result.decision : null,
+    sources: step > 2 ? result.sources : [],
+    answer: answered ? result.answer : null,
+    draft_answer: answered ? result.draft_answer : null,
+    validation_issues: step > 4 ? result.validation_issues : [],
+    shipment: step > 1 ? result.shipment : null,
+    courier_status: step > 1 ? result.courier_status : null,
+  }
+}

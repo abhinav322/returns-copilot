@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react'
-import { SCENARIOS, runDemoScenario, reviewDemo } from './demo.js'
+import { useEffect, useRef, useState } from 'react'
+import { SCENARIOS, countSteps, revealResult, runDemoScenario, reviewDemo } from './demo.js'
 import './App.css'
 
 const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:8000').replace(/\/$/, '')
@@ -7,6 +7,16 @@ const DEMO_BUILD = import.meta.env.MODE === 'demo'
 const REPO = 'https://github.com/abhinav322/returns-copilot'
 const initialDemo = DEMO_BUILD || new URLSearchParams(window.location.search).get('mode') === 'demo'
 const INITIAL_SCENARIO = SCENARIOS[0]
+const STEP_MS = 800
+const ALL_STEPS = 99
+
+function prefersReducedMotion() {
+  return window.matchMedia('(prefers-reduced-motion: reduce)').matches
+}
+
+function firstStep() {
+  return prefersReducedMotion() ? ALL_STEPS : 0
+}
 
 function formatLabel(value) {
   return String(value ?? '—').replaceAll('_', ' ').replace(/\b\w/g, (letter) => letter.toUpperCase())
@@ -40,6 +50,7 @@ function Status({ status }) {
     pending_review: 'Review required',
     completed: 'Completed',
     rejected: 'Rejected',
+    running: 'Running',
   }[status] || 'Ready'
   return <span className={'status-pill ' + (status || 'ready')}><span className="status-point" />{label}</span>
 }
@@ -50,7 +61,7 @@ function FactList({ entries }) {
   ))}</dl>
 }
 
-function Trace({ result, loading }) {
+function Trace({ result, loading, step }) {
   const steps = !result ? [] : result.intent === 'RETURN' ? [
     ['Intent routing', 'RETURN', 'done'],
     ['Order & business rules', result.decision ? result.decision.reason : 'No decision returned', result.decision ? 'done' : 'neutral'],
@@ -70,20 +81,23 @@ function Trace({ result, loading }) {
     <div className="section-head compact"><h3>Workflow trace</h3><span className="muted small">{result?.demo ? 'Illustrative path' : 'Response-derived'}</span></div>
     {loading ? <div className="trace-wait"><span className="spinner" />Awaiting workflow response</div> :
       !result ? <p className="muted small">Run a request to inspect the returned workflow path.</p> :
-        <ol className="trace-list">{steps.map(([label, detail, state], index) => (
-          <li className={'trace-step ' + state} key={label}>
+        <ol className="trace-list">{steps.map(([label, finalDetail, finalState], index) => {
+          const state = index < step ? finalState : index === step ? 'active' : 'pending'
+          const detail = index < step ? finalDetail : index === step ? 'Working…' : 'Waiting'
+          return <li className={'trace-step ' + state} key={label}>
             <span className="trace-node" aria-hidden="true">{state === 'done' ? '✓' : state === 'warning' ? '!' : index + 1}</span>
             <div><strong>{label}</strong><span>{detail}</span></div>
           </li>
-        ))}</ol>}
+        })}</ol>}
     {result && !result.demo && <p className="trace-note">Path inferred from API response fields, not streamed node timings.</p>}
   </div>
 }
 
-function Inspector({ result, loading, requestId, reviewRequestId }) {
+function Inspector({ result: fullResult, loading, requestId, reviewRequestId, step }) {
+  const result = revealResult(fullResult, step)
   return <aside className="panel inspector" aria-label="Workflow and evidence inspector">
     <div className="panel-title"><div><h2>Decision inspector</h2><p>Rules, evidence and execution status</p></div></div>
-    <Trace result={result} loading={loading} />
+    <Trace result={fullResult} loading={loading} step={step} />
     {result?.decision && <section className="inspector-section">
       <div className="section-head compact"><h3>Order decision</h3><span className={'mini-tag ' + (result.decision.eligible ? 'positive' : 'negative')}>{result.decision.eligible ? 'Eligible' : 'Not eligible'}</span></div>
       {typeof result.decision.days_since_delivery === 'number' && <div className="window-indicator">
@@ -94,9 +108,9 @@ function Inspector({ result, loading, requestId, reviewRequestId }) {
     </section>}
     {result?.shipment && <section className="inspector-section"><div className="section-head compact"><h3>Shipment details</h3><span className="mini-tag positive">{formatLabel(result.shipment.status)}</span></div><FactList entries={result.shipment} /></section>}
     {result?.courier_status && <section className="inspector-section"><h3>Courier service</h3><FactList entries={{ status: result.courier_status, ...(result.courier_error ? { error: result.courier_error } : {}) }} /></section>}
-    {result?.intent === 'RETURN' && <section className="inspector-section">
+    {result?.intent === 'RETURN' && (result.status !== 'running' || result.sources.length > 0) && <section className="inspector-section">
       <div className="section-head compact"><h3>Policy evidence</h3><span className="count">{result.sources?.length || 0}</span></div>
-      {!result.sources?.length && <p className="muted small">No policy source was returned.</p>}
+      {!result.sources?.length && result.status !== 'running' && <p className="muted small">No policy source was returned.</p>}
       {result.sources?.map((source, index) => <article className="source-card" key={source.source + source.heading + index}>
         <div className="source-top"><span className="source-index">{source.number || index + 1}</span><strong>{source.heading}</strong></div>
         <p className="source-path">{source.source}{source.region ? ' · ' + source.region : ''}</p>
@@ -152,7 +166,12 @@ export default function App() {
   const [reviewRequestId, setReviewRequestId] = useState('')
   const [submittedQuestion, setSubmittedQuestion] = useState(initialDemo ? INITIAL_SCENARIO.question : '')
   const [submittedOrder, setSubmittedOrder] = useState(initialDemo ? INITIAL_SCENARIO.order : '')
+  const [step, setStep] = useState(() => initialDemo ? firstStep() : ALL_STEPS)
+  const responseRef = useRef(null)
   const isDemo = mode === 'demo'
+  const totalSteps = countSteps(result)
+  const playing = isDemo && Boolean(result) && step < totalSteps
+  const shown = revealResult(result, step)
   const busy = loading || reviewLoading
 
   useEffect(() => {
@@ -171,6 +190,13 @@ export default function App() {
     return () => controller.abort()
   }, [mode, healthAttempt])
 
+  // Advance the browser demo one workflow step at a time.
+  useEffect(() => {
+    if (!playing) return
+    const timer = window.setTimeout(() => setStep((current) => current + 1), STEP_MS)
+    return () => window.clearTimeout(timer)
+  }, [playing, step])
+
   function clearRequest() {
     setResult(null)
     setError('')
@@ -180,6 +206,21 @@ export default function App() {
     setReviewRequestId('')
     setSubmittedQuestion('')
     setSubmittedOrder('')
+    setStep(ALL_STEPS)
+  }
+
+  function playScenario(scenario) {
+    const next = runDemoScenario(scenario.id)
+    clearRequest()
+    setSubmittedOrder(scenario.order)
+    setSubmittedQuestion(scenario.question)
+    setResult(next)
+    setReviewDraft(next.draft_answer || '')
+    setStep(firstStep())
+    // On narrow screens the conversation sits below the scenario list.
+    if (window.matchMedia('(max-width: 770px)').matches) {
+      responseRef.current?.scrollIntoView({ behavior: prefersReducedMotion() ? 'auto' : 'smooth', block: 'start' })
+    }
   }
 
   function selectScenario(scenario) {
@@ -187,9 +228,7 @@ export default function App() {
     setScenarioId(scenario.id)
     setOrderNumber(scenario.order)
     setQuestion(scenario.question)
-    if (isDemo) {
-      clearRequest()
-    }
+    if (isDemo) playScenario(scenario)
   }
 
   function changeMode(next) {
@@ -198,13 +237,9 @@ export default function App() {
     clearRequest()
     setScenarioId(INITIAL_SCENARIO.id)
     if (next === 'demo') {
-      const first = runDemoScenario(INITIAL_SCENARIO.id)
       setOrderNumber(INITIAL_SCENARIO.order)
       setQuestion(INITIAL_SCENARIO.question)
-      setSubmittedOrder(INITIAL_SCENARIO.order)
-      setSubmittedQuestion(INITIAL_SCENARIO.question)
-      setResult(first)
-      setReviewDraft(first.draft_answer || '')
+      playScenario(INITIAL_SCENARIO)
     } else {
       setOrderNumber('')
       setQuestion('')
@@ -215,23 +250,22 @@ export default function App() {
   async function handleSubmit(event) {
     event.preventDefault()
     if (busy || !orderNumber.trim() || question.trim().length < 3) return
+    if (isDemo) {
+      playScenario(SCENARIOS.find((item) => item.id === scenarioId))
+      return
+    }
     setLoading(true)
     clearRequest()
     setSubmittedOrder(orderNumber.trim())
     setSubmittedQuestion(question.trim())
     try {
-      let next
-      if (isDemo) {
-        next = runDemoScenario(scenarioId)
-      } else {
-        const response = await fetch(API_BASE_URL + '/assistant/support', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ order_number: orderNumber.trim(), question: question.trim() }),
-        })
-        setRequestId(response.headers.get('X-Request-ID') || '')
-        next = await readResponse(response)
-      }
+      const response = await fetch(API_BASE_URL + '/assistant/support', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ order_number: orderNumber.trim(), question: question.trim() }),
+      })
+      setRequestId(response.headers.get('X-Request-ID') || '')
+      const next = await readResponse(response)
       setResult(next)
       if (next.status === 'pending_review') setReviewDraft(next.draft_answer || '')
     } catch (err) {
@@ -272,7 +306,8 @@ export default function App() {
     }
   }
 
-  const responseText = result?.status === 'rejected' ? result.answer : result?.answer || result?.draft_answer
+  const responseText = shown?.status === 'rejected' ? shown.answer : shown?.answer || shown?.draft_answer
+  const isDraft = shown?.status === 'pending_review' || (shown?.status === 'running' && Boolean(shown.draft_answer))
   return (
     <div className="app-shell">
       <header className="topbar">
@@ -296,11 +331,11 @@ export default function App() {
 
       <main>
         {view === 'evaluation' ? <Evaluation /> : <>
-          <div className="work-heading"><div><h1>Support console</h1><p>Rules decide. Evidence supports. A reviewer stays in control.</p></div><a href={REPO + '#local-setup'} className="text-link" target="_blank" rel="noreferrer">Project documentation ↗</a></div>
+          <div className="work-heading"><div><h1>Support console</h1><p>Rules decide. Evidence supports. A reviewer stays in control.</p></div><a href={REPO + '#readme'} className="text-link" target="_blank" rel="noreferrer">Project documentation ↗</a></div>
           {isDemo && <div className="demo-banner" role="note"><strong>Browser-only demonstration</strong><span>Fixed synthetic scenarios and sample policy evidence. No live model, database, courier or checkpoint calls.</span></div>}
           <div className="workspace">
             <aside className="panel requests" aria-label="Request and scenarios">
-              <div className="panel-title"><div><h2>New request</h2><p>{isDemo ? 'Choose an illustrative scenario' : 'Enter a customer question'}</p></div></div>
+              <div className="panel-title"><div><h2>New request</h2><p>{isDemo ? 'Pick a scenario to play it' : 'Enter a customer question'}</p></div></div>
               <div className="scenario-list">
                 {SCENARIOS.map((scenario) => <button type="button" key={scenario.id} disabled={busy} aria-pressed={scenario.id === scenarioId} className={'scenario-button ' + (scenarioId === scenario.id ? 'selected' : '')} onClick={() => selectScenario(scenario)}>
                   <span className={'scenario-marker ' + scenario.tone} aria-hidden="true" />
@@ -311,33 +346,33 @@ export default function App() {
               <form className="support-form" onSubmit={handleSubmit}>
                 <div className="form-group"><label htmlFor="order-number">Order number</label><input id="order-number" value={orderNumber} readOnly={isDemo} disabled={busy} placeholder="e.g. ORD-1001" onChange={(e) => setOrderNumber(e.target.value)} /></div>
                 <div className="form-group"><label htmlFor="question">Customer question</label><textarea id="question" rows={4} value={question} readOnly={isDemo} disabled={busy} placeholder="Can I return this item?" onChange={(e) => setQuestion(e.target.value)} /></div>
-                <button type="submit" className="primary-button run-button" disabled={busy || !orderNumber.trim() || question.trim().length < 3}>{loading ? 'Running…' : isDemo ? 'Run demo scenario' : 'Run support workflow'}<span aria-hidden="true">→</span></button>
+                <button type="submit" className="primary-button run-button" disabled={busy || !orderNumber.trim() || question.trim().length < 3}>{loading ? 'Running…' : isDemo ? 'Replay scenario' : 'Run support workflow'}<span aria-hidden="true">→</span></button>
                 {isDemo && <small className="form-hint">Examples use fixed snapshots of the synthetic seed data.</small>}
               </form>
             </aside>
 
-            <section className="panel response" aria-label="Assistant response">
-              <div className="panel-title"><div><h2>Conversation</h2><p>{result ? 'Order ' + submittedOrder : 'Customer request and response'}</p></div><Status status={result?.status} /></div>
-              <div className="response-content" aria-live="polite" aria-busy={loading || reviewLoading}>
+            <section className="panel response" aria-label="Assistant response" ref={responseRef}>
+              <div className="panel-title"><div><h2>Conversation</h2><p>{result ? 'Order ' + submittedOrder : 'Customer request and response'}</p></div><Status status={shown?.status} /></div>
+              <div className="response-content" aria-live="polite" aria-busy={loading || reviewLoading || playing}>
                 {loading && <div className="empty-state"><span className="spinner large" /><h3>Running workflow</h3><p>Awaiting the support API. Local model generation may take a few seconds.</p></div>}
                 {!loading && error && <div className="error-note" role="alert"><strong>Request failed</strong><p>{error}</p>{requestId && <small>Request ID: {requestId}</small>}{!isDemo && <button className="text-button" type="button" onClick={() => changeMode('demo')}>Open browser demo instead</button>}</div>}
                 {!loading && !error && !result && <div className="empty-state"><div className="empty-mark" aria-hidden="true">↗</div><h3>Ready to help</h3><p>Choose a scenario or enter a question to inspect the response, policy evidence and return decision.</p></div>}
-                {result && !loading && <>
-                  <div className="conversation-meta"><span className="intent-pill">{result.intent === 'WISMO' ? 'Shipment tracking' : result.intent === 'RETURN' ? 'Return request' : 'Unsupported request'}</span>{result.demo && <span className="small muted">Snapshot: {result.snapshot}</span>}</div>
+                {shown && !loading && <>
+                  <div className="conversation-meta"><span className="intent-pill">{shown.intent === 'WISMO' ? 'Shipment tracking' : shown.intent === 'RETURN' ? 'Return request' : 'Unsupported request'}</span>{shown.demo && <span className="small muted">Snapshot: {shown.snapshot}</span>}</div>
                   <article className="message customer-message"><span className="message-label">Customer</span><p>{submittedQuestion}</p></article>
-                  {result.decision && <div className={'decision-summary ' + (result.decision.eligible ? 'is-eligible' : 'not-eligible')}>
-                    <span className="decision-icon" aria-hidden="true">{result.decision.eligible ? '✓' : '×'}</span><div><span>Deterministic decision</span><strong>{result.decision.eligible ? 'Eligible for return' : 'Not eligible for return'}</strong><p>{result.decision.reason}</p></div>
-                    {typeof result.decision.days_since_delivery === 'number' && <div className="decision-days"><strong>{result.decision.days_since_delivery}</strong><span>days since delivery</span></div>}
+                  {shown.decision && <div className={'decision-summary ' + (shown.decision.eligible ? 'is-eligible' : 'not-eligible')}>
+                    <span className="decision-icon" aria-hidden="true">{shown.decision.eligible ? '✓' : '×'}</span><div><span>Deterministic decision</span><strong>{shown.decision.eligible ? 'Eligible for return' : 'Not eligible for return'}</strong><p>{shown.decision.reason}</p></div>
+                    {typeof shown.decision.days_since_delivery === 'number' && <div className="decision-days"><strong>{shown.decision.days_since_delivery}</strong><span>days since delivery</span></div>}
                   </div>}
-                  {responseText && <article className={'message answer-message ' + (result.status === 'pending_review' ? 'draft' : '')}><div className="message-top"><span className="message-label">{result.status === 'pending_review' ? 'Draft response' : 'Assistant response'}</span>{result.status === 'pending_review' && <span className="mini-tag caution">Not sent</span>}{result.human_approved === true && <span className="mini-tag positive">Human approved</span>}</div><p>{responseText}</p></article>}
-                  {result.status === 'rejected' && <div className="notice warning"><strong>Draft rejected</strong><p>The reviewer rejected the response. {isDemo ? 'No message was sent; this is a local simulation.' : 'The workflow returned a rejected status.'}</p></div>}
-                  {!!result.validation_issues?.length && <section className="notice warning"><strong>{result.status === 'pending_review' ? 'Validation warning' : 'Original validation warning(s)'}</strong><ul>{result.validation_issues.map((issue, index) => <li key={issue + index}>{issue}</li>)}</ul></section>}
-                  {result.status === 'pending_review' && <section className="review-panel">
+                  {responseText && <article className={'message answer-message ' + (isDraft ? 'draft' : '')}><div className="message-top"><span className="message-label">{isDraft ? 'Draft response' : 'Assistant response'}</span>{isDraft && <span className="mini-tag caution">Not sent</span>}{shown.human_approved === true && <span className="mini-tag positive">Human approved</span>}</div><p>{responseText}</p></article>}
+                  {shown.status === 'rejected' && <div className="notice warning"><strong>Draft rejected</strong><p>The reviewer rejected the response. {isDemo ? 'No message was sent; this is a local simulation.' : 'The workflow returned a rejected status.'}</p></div>}
+                  {!!shown.validation_issues?.length && <section className="notice warning"><strong>{isDraft ? 'Validation warning' : 'Original validation warning(s)'}</strong><ul>{shown.validation_issues.map((issue, index) => <li key={issue + index}>{issue}</li>)}</ul></section>}
+                  {shown.status === 'pending_review' && <section className="review-panel">
                     <div className="section-head"><h3>Human review</h3><span className="mini-tag caution">Awaiting decision</span></div>
                     <p>{isDemo ? 'Try editing, approving or rejecting this simulated draft. No customer message will be sent.' : 'LangGraph has paused the workflow. Approve, edit or reject the original draft before resuming.'}</p>
                     <label htmlFor="review-draft">Editable response</label>
                     <textarea id="review-draft" rows={4} value={reviewDraft} disabled={reviewLoading} onChange={(e) => setReviewDraft(e.target.value)} />
-                    {result.demo && result.suggested_edit && <button className="text-button" onClick={() => setReviewDraft(result.suggested_edit)} type="button" disabled={reviewLoading}>Load grounded example edit ↗</button>}
+                    {shown.demo && shown.suggested_edit && <button className="text-button" onClick={() => setReviewDraft(shown.suggested_edit)} type="button" disabled={reviewLoading}>Load grounded example edit ↗</button>}
                     {reviewError && <div className="error-note" role="alert">{reviewError}</div>}
                     <div className="review-actions">
                       <button className="danger-button" type="button" disabled={reviewLoading} onClick={() => handleReview(false, false)}>Reject</button>
@@ -345,11 +380,12 @@ export default function App() {
                       <button className="primary-button" type="button" disabled={reviewLoading || !reviewDraft.trim()} onClick={() => handleReview(true, true)}>{reviewLoading ? 'Reviewing…' : 'Edit & approve'}</button>
                     </div>
                   </section>}
+                  {playing && <div className="playing-row"><span className="typing" aria-hidden="true"><i /><i /><i /></span><span>Step {step + 1} of {totalSteps}</span><button type="button" className="text-button" onClick={() => setStep(ALL_STEPS)}>Skip to result</button></div>}
                 </>}
               </div>
               <footer className="response-footer"><span className="footer-dot" />{isDemo ? 'Illustrative local replay · no external requests' : 'FastAPI response · LangGraph workflow'}</footer>
             </section>
-            <Inspector result={result} loading={loading} requestId={requestId} reviewRequestId={reviewRequestId} />
+            <Inspector result={result} loading={loading} requestId={requestId} reviewRequestId={reviewRequestId} step={step} />
           </div>
         </>}
       </main>
