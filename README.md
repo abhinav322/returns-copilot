@@ -4,7 +4,7 @@
 
 **Local-first GenAI customer support copilot with RAG, LangGraph, human-in-the-loop review, pgvector, FastAPI, Ollama, and React.**
 
-**CI status:** passing on `main` with automated frontend lint/build and backend tests.
+**CI:** see the workflow badge for the latest automated frontend and backend checks.
 
 A customer-support application that routes customer requests across return eligibility, shipment tracking, and unsupported queries.
 
@@ -14,9 +14,31 @@ A core design principle is that the LLM explains business decisions rather than 
 
 ---
 
-## Demo
+## Product walkthrough
 
-### Return workflow with human review
+![Returns Copilot workspace — synthetic demo with a decision inspector and human review](docs/images/copilot-workspace-demo.png)
+
+The redesigned workspace makes the business decision, policy evidence, workflow outcome, validation warnings, and human-review controls visible alongside the customer conversation. Workflow steps are derived from the returned response (not a live event stream).
+
+### Try the browser-only demo
+
+The demo uses five fixed synthetic scenarios: human review, eligible return, expired return window, shipment tracking, and an unsupported request. It does **not** call a live LLM, database, courier API, or checkpoint store.
+
+```bash
+cd frontend
+npm ci
+npm run dev -- --mode demo
+```
+
+Open the URL printed by Vite. No backend, Docker containers, model downloads, API keys, or external services are needed. For a portable static build, run `npm run build:demo` followed by `npm run preview`. The normal `npm run dev` still defaults to the real local FastAPI backend, with the option to switch to the synthetic demo.
+
+GitHub Actions also builds and uploads the browser-only demo as a downloadable artifact. The **Deploy browser demo** workflow is ready for GitHub Pages once the repository's Pages source is configured to use GitHub Actions.
+
+### Existing backend workflow screenshots
+
+The following screenshots document the original interface and real local backend workflow.
+
+#### Return workflow with human review
 
 The return workflow evaluates structured order data first, retrieves supporting policy evidence, generates a draft response, validates that response against known order facts, and pauses for human review when confidence or validation checks require it.
 
@@ -544,7 +566,7 @@ Run the full backend test suite:
 python -m pytest -q
 ```
 
-Latest local result: 26 tests passed.
+Previous verified CI result: 26 backend tests passed.
 
 The MCP integration is a local demonstration and does not
 include production customer authentication or authorization.
@@ -599,6 +621,10 @@ The workflow then resumes from the PostgreSQL checkpoint instead of restarting f
 ## Evaluation
 
 The project includes dedicated evaluation scripts rather than relying only on manual testing.
+
+![Evaluation dashboard with documented curated test results](docs/images/copilot-evaluation-demo.png)
+
+The evaluation screen presents the documented results below, not live performance monitoring or production accuracy.
 
 ### Intent classification
 
@@ -686,11 +712,7 @@ Run the backend suite from the repository root:
 python -m pytest -q
 ```
 
-Current project test suite:
-
-```text
-25 tests passing
-```
+Previously verified backend CI run: **26 tests passed**. The latest count and status can be checked in [GitHub Actions](https://github.com/abhinav322/returns-copilot/actions).
 
 The test suite covers return APIs, support routing, courier behavior, support API behavior, and answer-validation regression cases.
 
@@ -705,8 +727,12 @@ The frontend CI job performs:
 ```text
 npm ci
 npm run lint
+npm test
 npm run build
+npm run build:demo
 ```
+
+The frontend unit tests exercise the synthetic scenario and review logic, and CI uploads the static demo build.
 
 The backend CI job creates clean MySQL and PostgreSQL + pgvector service containers, installs the Python dependencies, creates and seeds the application database, prepares LangGraph checkpoints, and runs the pytest suite.
 
@@ -797,7 +823,7 @@ Validator fixed
         ↓
 Regression test passed
         ↓
-Full 25-test suite passed
+Full 25-test suite at that time passed
 ```
 
 This reinforced an important design lesson: safety layers themselves need testing, observability, and evaluation.
