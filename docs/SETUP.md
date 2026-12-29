@@ -13,7 +13,7 @@ Install Python 3.12+, Docker Desktop, Ollama, Node.js, npm, and Git.
 ### 1. Clone the repository
 
 ```bash
-git clone <repository-url>
+git clone https://github.com/abhinav322/returns-copilot.git
 cd returns-copilot
 ```
 

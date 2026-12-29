@@ -439,83 +439,98 @@ GitHub Actions
 
 ```text
 returns-copilot/
-│
 ├── .github/
 │   └── workflows/
-│       └── ci.yml
-│
+│       ├── ci.yml
+│       └── pages.yml
 ├── backend/
-│   ├── app.py
-│   ├── config.py
-│   ├── courier_app.py
-│   ├── courier_client.py
-│   ├── database.py
-│   ├── intent_classifier.py
-│   ├── returns_logic.py
-│   ├── services.py
-│   │
 │   ├── rag/
+│   │   ├── chunking.py
+│   │   ├── create_vector_tables.py
 │   │   ├── embeddings.py
+│   │   ├── hybrid_search.py
+│   │   ├── ingest_to_pgvector.py
 │   │   ├── ingestion.py
 │   │   ├── ollama_client.py
 │   │   ├── pgvector_search.py
 │   │   ├── rag_pipeline.py
-│   │   ├── hybrid_search.py
-│   │   └── reranker.py
-│   │
-│   └── workflow/
-│       ├── order_return_graph.py
-│       ├── shipment_status_graph.py
-│       ├── support_router_graph.py
-│       └── checkpoint_database.py
-│
+│   │   ├── reranker.py
+│   │   ├── semantic_search.py
+│   │   ├── vector_database.py
+│   │   └── vector_models.py
+│   ├── workflow/
+│   │   ├── checkpoint_database.py
+│   │   ├── order_return_graph.py
+│   │   ├── setup_checkpoints.py
+│   │   ├── shipment_status_graph.py
+│   │   └── support_router_graph.py
+│   ├── app.py
+│   ├── config.py
+│   ├── courier_app.py
+│   ├── courier_client.py
+│   ├── create_tables.py
+│   ├── database.py
+│   ├── db_models.py
+│   ├── intent_classifier.py
+│   ├── logging_config.py
+│   ├── models.py
+│   ├── order_assistant.py
+│   ├── repositories.py
+│   ├── returns_logic.py
+│   ├── seed_data.py
+│   └── services.py
 ├── data/
 │   └── policies/
-│       ├── uk_returns.md
 │       ├── eu_returns.md
-│       └── product_care.md
-│
+│       ├── product_care.md
+│       └── uk_returns.md
 ├── docs/
-│   └── images/
-│       ├── return-result.png
-│       ├── return-review.png
-│       ├── return-validation.png
-│       ├── shipment-result.png
-│       └── shipment-details.png
-│
+│   ├── images/
+│   ├── ENGINEERING.md
+│   └── SETUP.md
 ├── eval/
 │   ├── intent_cases.json
 │   ├── rag_answer_cases.json
 │   ├── rag_negative_cases.json
 │   ├── rag_retrieval_cases.json
+│   ├── run_hybrid_retrieval_eval.py
 │   ├── run_intent_eval.py
 │   ├── run_rag_answer_eval.py
 │   ├── run_rag_retrieval_eval.py
-│   ├── run_hybrid_retrieval_eval.py
 │   ├── run_reranker_eval.py
 │   └── run_threshold_eval.py
-│
 ├── frontend/
+│   ├── public/
+│   │   ├── favicon.svg
+│   │   └── preview.png
 │   ├── src/
-│   │   ├── App.jsx
 │   │   ├── App.css
+│   │   ├── App.jsx
+│   │   ├── demo.js
 │   │   ├── index.css
 │   │   └── main.jsx
+│   ├── tests/
+│   │   └── demo.test.js
+│   ├── .env.example
+│   ├── eslint.config.js
+│   ├── index.html
 │   ├── package.json
 │   └── vite.config.js
-│
 ├── tests/
 │   ├── test_answer_validation.py
 │   ├── test_courier_client.py
+│   ├── test_mcp_policy_retrieval.py
 │   ├── test_returns_api.py
 │   ├── test_support_api.py
 │   └── test_support_router.py
-│
 ├── .env.example
 ├── docker-compose.yml
+├── mcp_server.py
+├── ollama_mcp_client.py
 ├── pytest.ini
+├── README.md
 ├── requirements.txt
-└── README.md
+└── test_mcp_client.py
 ```
 
 ## Future improvements
