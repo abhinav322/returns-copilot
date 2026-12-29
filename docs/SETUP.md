@@ -79,6 +79,8 @@ python -m backend.create_tables
 python -m backend.seed_data
 ```
 
+You only need to do this once. Each time the app or the MCP server starts, it updates the sample orders' delivery dates so the examples keep working. For example, ORD-1001 is always 5 days old at startup. Set `REFRESH_SAMPLE_DATES=false` to turn this off.
+
 ### 6. Prepare the vector database
 
 Create the pgvector-backed policy table:
@@ -196,6 +198,6 @@ Run the backend suite from the repository root:
 python -m pytest -q
 ```
 
-Previously verified backend CI run: **26 tests passed**. The latest count and status can be checked in [GitHub Actions](https://github.com/abhinav322/returns-copilot/actions).
+The latest count and status can be checked in [GitHub Actions](https://github.com/abhinav322/returns-copilot/actions).
 
 The test suite covers return APIs, support routing, courier behavior, support API behavior, and answer-validation regression cases.
