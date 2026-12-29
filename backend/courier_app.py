@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Literal
 
 from fastapi import (
@@ -34,58 +34,61 @@ class ShipmentResponse(BaseModel):
     last_updated: datetime
 
 
+# Dates are stored relative to now so the mock shipments never go stale.
 SHIPMENTS = {
-
     "ORD-2001": {
-        "order_number": "ORD-2001",
         "tracking_number": "TRK-UK-2001",
         "status": "in_transit",
-        "current_location": (
-            "Birmingham Distribution Centre"
-        ),
-        "estimated_delivery": "2026-10-16",
-        "last_updated": (
-            "2026-10-14T09:30:00"
-        ),
+        "current_location": "Birmingham Distribution Centre",
+        "delivery_in_days": 2,
+        "updated_hours_ago": 3,
     },
-
     "ORD-2002": {
-        "order_number": "ORD-2002",
         "tracking_number": "TRK-UK-2002",
         "status": "delayed",
-        "current_location": (
-            "Manchester Distribution Centre"
-        ),
-        "estimated_delivery": "2026-10-18",
-        "last_updated": (
-            "2026-10-14T08:15:00"
-        ),
+        "current_location": "Manchester Distribution Centre",
+        "delivery_in_days": 4,
+        "updated_hours_ago": 5,
     },
-
     "ORD-2003": {
-        "order_number": "ORD-2003",
         "tracking_number": "TRK-EU-2003",
         "status": "out_for_delivery",
-        "current_location": (
-            "Amsterdam Local Depot"
-        ),
-        "estimated_delivery": "2026-10-14",
-        "last_updated": (
-            "2026-10-14T07:45:00"
-        ),
+        "current_location": "Amsterdam Local Depot",
+        "delivery_in_days": 0,
+        "updated_hours_ago": 1,
     },
-
     "ORD-2004": {
-        "order_number": "ORD-2004",
         "tracking_number": "TRK-UK-2004",
         "status": "delivered",
         "current_location": "Leeds",
-        "estimated_delivery": None,
-        "last_updated": (
-            "2026-10-13T15:20:00"
-        ),
+        "delivery_in_days": None,
+        "updated_hours_ago": 24,
     },
 }
+
+
+def build_shipment(order_number, now=None):
+    """Return a mock shipment dated relative to now, or None if unknown."""
+    sample = SHIPMENTS.get(order_number)
+
+    if sample is None:
+        return None
+
+    now = (now or datetime.now()).replace(microsecond=0)
+    days = sample["delivery_in_days"]
+
+    return {
+        "order_number": order_number,
+        "tracking_number": sample["tracking_number"],
+        "status": sample["status"],
+        "current_location": sample["current_location"],
+        "estimated_delivery": (
+            None
+            if days is None
+            else (now + timedelta(days=days)).date().isoformat()
+        ),
+        "last_updated": now - timedelta(hours=sample["updated_hours_ago"]),
+    }
 
 
 @app.get("/health")
@@ -105,9 +108,7 @@ def get_shipment(
     order_number: str,
 ):
 
-    shipment = SHIPMENTS.get(
-        order_number
-    )
+    shipment = build_shipment(order_number)
 
     if shipment is None:
 
