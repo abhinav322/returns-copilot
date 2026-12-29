@@ -79,7 +79,7 @@ python -m backend.create_tables
 python -m backend.seed_data
 ```
 
-You only need to do this once. Each time the app or the MCP server starts, it updates the sample orders' delivery dates so the examples keep working. For example, ORD-1001 is always 5 days old at startup. Set `REFRESH_SAMPLE_DATES=false` to turn this off.
+You only need to do this once. Each time the app or the MCP server starts, it updates the sample orders' delivery dates so the examples keep working. For example, ORD-1001 is always 5 days old at startup. The mock courier's delivery dates also follow today's date. Set `REFRESH_SAMPLE_DATES=false` to turn this off.
 
 ### 6. Prepare the vector database
 
