@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { SCENARIOS, runDemoScenario, reviewDemo } from '../src/demo.js'
+import { SCENARIOS, countSteps, revealResult, runDemoScenario, reviewDemo } from '../src/demo.js'
 
 test('all five synthetic scenarios return the declared route', () => {
   assert.equal(SCENARIOS.length, 5)
@@ -46,4 +46,22 @@ test('shipment and unsupported paths do not pretend to retrieve policy', () => {
   assert.equal(shipment.sources.length, 0)
   assert.equal(runDemoScenario('unsupported').decision, null)
   assert.throws(() => runDemoScenario('unknown'))
+})
+
+test('the replay reveals each stage in workflow order', () => {
+  const full = runDemoScenario('review')
+  assert.equal(revealResult(full, 0).decision, null)
+  assert.equal(revealResult(full, 0).status, 'running')
+  assert.deepEqual(revealResult(full, 2).decision, full.decision)
+  assert.equal(revealResult(full, 3).draft_answer, null)
+  assert.equal(revealResult(full, 4).draft_answer, full.draft_answer)
+  assert.deepEqual(revealResult(full, 4).validation_issues, [])
+  assert.deepEqual(revealResult(full, 5).validation_issues, full.validation_issues)
+})
+
+test('every replay ends on the unchanged scenario result', () => {
+  for (const { id } of SCENARIOS) {
+    const full = runDemoScenario(id)
+    assert.equal(revealResult(full, countSteps(full)), full)
+  }
 })
